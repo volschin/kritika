@@ -41,15 +41,30 @@ cp.renamed_from
 		return
 	}
 	time.AfterFunc(time.Hour, func() { g.memoryReads.Delete(reviewID) })
-	start := time.Now()
-	found, err := g.Memory.Recall(ctx, paths, number)
-	c.logger.Info("review memory lookup", "elapsed",
-		time.Since(start),
-		"available", err == nil,
-		"count", len(found),
-		"shadow",
-		g.Memory.Shadow())
-	if err == nil && !g.Memory.Shadow() {
-		hints = found
+	hints = g.reviewHints(ctx, c, paths, number)
+}
+
+// The shadow measurement has no consumer in the runner. Let the report
+// finish first and bound only the background call by the shadow deadline.
+func (g *Server) reviewHints(ctx context.Context, c runReport, paths []string, number int) []string {
+	shadow := g.Memory.Shadow()
+	lookup := func(ctx context.Context) []string {
+		start := time.Now()
+		found, err := g.Memory.Recall(ctx, paths, number)
+		c.logger.Info("review memory lookup", "elapsed", time.Since(start), "available", err == nil,
+			"count", len(found), "shadow", shadow)
+		if err != nil {
+			return nil
+		}
+		return found
 	}
+	if !shadow {
+		return lookup(ctx)
+	}
+	go func() {
+		background, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		lookup(background)
+	}()
+	return nil
 }

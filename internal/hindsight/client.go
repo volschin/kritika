@@ -49,7 +49,7 @@ func Load() (*Client, error) {
 		endpoint:  strings.TrimRight(endpoint, "/"),
 		appendKey: os.Getenv("KRITIKA_HINDSIGHT_APPEND_KEY"),
 		shadow:    mode == "shadow",
-		http: &http.Client{Timeout: 10 * time.Second,
+		http: &http.Client{Timeout: 30 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	if mode != "" {
 		c.recallKey = os.Getenv("KRITIKA_HINDSIGHT_RECALL_KEY")
@@ -105,6 +105,8 @@ func (c *Client) Append(ctx context.Context, repoID string, number int, msg []Me
 	if !c.Writes() || len(msg) == 0 {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	id := uuid.NewSHA1(uuid.NameSpaceURL, []byte(fmt.Sprintf("https://github.com/kritika/session/%s/%d", repoID, number)))
 	session := map[string]any{
 		"document": true, "thoughts": false, "index_tool_output": false, "observation_scopes": "shared",
