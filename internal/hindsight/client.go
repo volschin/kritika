@@ -66,6 +66,11 @@ func (c *Client) Shadow() bool { return c.shadow }
 var ErrRejected = errors.New("hindsight rejected request")
 
 func (c *Client) post(ctx context.Context, path, key string, data, out any) error {
+	if strings.HasPrefix(path, "/sessions/") {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+	}
 	body, err := json.Marshal(data)
 	if err != nil {
 		return err
@@ -105,8 +110,6 @@ func (c *Client) Append(ctx context.Context, repoID string, number int, msg []Me
 	if !c.Writes() || len(msg) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 	id := uuid.NewSHA1(uuid.NameSpaceURL, []byte(fmt.Sprintf("https://github.com/kritika/session/%s/%d", repoID, number)))
 	session := map[string]any{
 		"document": true, "thoughts": false, "index_tool_output": false, "observation_scopes": "shared",

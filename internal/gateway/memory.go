@@ -58,6 +58,10 @@ func (g *Server) reviewHints(ctx context.Context, c runReport, paths []string, n
 		}
 		return found
 	}
+	return dispatchHints(ctx, shadow, lookup)
+}
+
+func dispatchHints(ctx context.Context, shadow bool, lookup func(context.Context) []string) []string {
 	if !shadow {
 		return lookup(ctx)
 	}
