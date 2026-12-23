@@ -150,7 +150,7 @@ func (f *followUp) recordConcession(ctx context.Context, replyID int64, modelNam
 			return err
 		}
 		f.logger.Info("finding conceded", "fingerprint", fingerprint)
-		return store.RecordDismissal(ctx, tx, store.Dismissal{
+		return f.w.recordDismissal(ctx, tx, f.pr, store.Dismissal{
 			AccountID: f.account.ID(), PullRequestID: f.pr.id, Fingerprint: fingerprint, Finding: finding,
 			Reason: "kritika conceded: " + textcut.Truncate(reply, tuning.Get().Worker.ConcessionReasonBytes),
 			Author: f.botLogin, CommentID: replyID,

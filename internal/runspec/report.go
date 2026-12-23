@@ -15,6 +15,7 @@ const (
 	ReportPrefix = "/v1/run/"
 	// ReportAuthorizePath answers GET once the token authorizes a run.
 	ReportAuthorizePath = ReportPrefix + "authorize"
+	ReportMemoryPath    = ReportPrefix + "memory"
 	// ReportHeartbeatPath takes an empty POST.
 	ReportHeartbeatPath = ReportPrefix + "heartbeat"
 	// ReportPhasePath takes a POST of a PhaseReport.

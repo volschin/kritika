@@ -280,9 +280,11 @@ type RuleFiles struct {
 // Spec is the job document a worker hands a runner: everything the run
 // needs except its secrets.
 type Spec struct {
-	Version int    `json:"version"`
-	Kind    Kind   `json:"kind"`
-	RunID   string `json:"runId"`
+	RequestMemory bool     `json:"requestMemory,omitempty"`
+	MemoryHints   []string `json:"-"`
+	Version       int      `json:"version"`
+	Kind          Kind     `json:"kind"`
+	RunID         string   `json:"runId"`
 	// CheckpointScope binds part reuse to the configuration and granted model policy.
 	CheckpointScope string `json:"checkpointScope,omitempty"`
 	// CloneURL is fetched with Secrets.GitToken.

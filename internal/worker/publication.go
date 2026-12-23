@@ -334,6 +334,10 @@ func (p *publishPhase) deliverLocked(lockCtx context.Context, answer *publicatio
 				return err
 			}
 		}
+		p.w.queueMemory(fctx, tx, p.pr, jobs.MemoryArgs{Account: p.account.ID(), Pull: p.pr.id, Review: p.reviewID})
+		for _, d := range p.answered {
+			p.w.queueMemory(fctx, tx, p.pr, jobs.MemoryArgs{Account: d.AccountID, Pull: p.pr.id, Fingerprint: d.Fingerprint, Comment: d.CommentID})
+		}
 		return nil
 	})
 	persistDone()

@@ -16,6 +16,7 @@ import (
 	"github.com/home-operations/kritika/internal/adapter"
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/forge"
+	"github.com/home-operations/kritika/internal/hindsight"
 	"github.com/home-operations/kritika/internal/metrics"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/tuning"
@@ -25,6 +26,7 @@ import (
 // forge clients, logging and metrics, plus the lookups each job starts
 // with.
 type Base struct {
+	Memory  *hindsight.Client
 	Store   *store.Store
 	Current *configfile.Current
 	Forges  forge.Clients

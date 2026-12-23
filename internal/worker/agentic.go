@@ -538,6 +538,7 @@ func (w *Review) agentSpec(
 	if err != nil {
 		return deadline, nil, err
 	}
+	spec.RequestMemory = cont == nil && w.Memory.Reads() && pr.repository == w.Memory.Repository
 	spec.Prompt, secrets.GatewayToken = prompt, token
 	spec.Model = &runspec.ModelEndpoint{Model: gateway.ModelName, Granted: grant.Model}
 	spec.Agent = &runspec.AgentLimits{

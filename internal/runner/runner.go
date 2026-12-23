@@ -239,6 +239,7 @@ func runReview(ctx context.Context, report *reporter, p runspec.Spec, secrets ru
 		logger.Info("agent not run", "reason", skip)
 		return nil
 	}
+	requestHints(ctx, report, &p)
 	if parts != nil {
 		return runParts(ctx, report, p, secrets, headTree, ignore, tools, locks, parts, logger)
 	}
@@ -519,5 +520,16 @@ func fitPackDiffs(pack runspec.ContextPack, phase, diff, delta string, limit int
 			return pack, encoded, cut, nil
 		}
 		room = textcut.EscapedRoom(kept, int(over))
+	}
+}
+
+func requestHints(ctx context.Context, report *reporter, p *runspec.Spec) {
+	if p.RequestMemory {
+		lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
+		var hints []string
+		if report.send(lookup, 2*time.Second, "GET", runspec.ReportMemoryPath, nil, &hints) == nil {
+			p.MemoryHints = hints
+		}
+		cancel()
 	}
 }

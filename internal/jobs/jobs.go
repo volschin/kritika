@@ -8,9 +8,10 @@ package jobs
 import (
 	"strings"
 
-	"github.com/home-operations/kritika/internal/tuning"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+
+	"github.com/home-operations/kritika/internal/tuning"
 )
 
 // Queue names, one per job kind so the worker can bound each separately.
@@ -24,11 +25,12 @@ const (
 	QueueThread      = "thread"
 	QueueIndex       = "index"
 	QueueIndexUpdate = "index_update"
+	QueueMemory      = "hindsight"
 )
 
 // Queues lists the queues whose backlog and pickup delay are monitored.
 func Queues() []string {
-	return []string{QueueReview, QueuePrepare, QueuePublish, QueueFollowUp, QueueThread, QueueIndex, QueueIndexUpdate}
+	return []string{QueueReview, QueuePrepare, QueuePublish, QueueFollowUp, QueueThread, QueueIndex, QueueIndexUpdate, QueueMemory}
 }
 
 // ReviewKind reports whether a job owns a stage of a review.
@@ -242,3 +244,12 @@ func (a IndexArgs) InsertOpts() river.InsertOpts {
 		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: LiveStates},
 	}
 }
+
+// MemoryArgs references a committed publication, dismissal or closure.
+type MemoryArgs struct {
+	Account, Pull, Review, Fingerprint string
+	Closed                             bool
+	Comment                            int64
+}
+
+func (MemoryArgs) Kind() string { return "hindsight_append" }

@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,7 @@ import (
 	"github.com/home-operations/kritika/internal/adapter"
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/egress"
+	"github.com/home-operations/kritika/internal/hindsight"
 	"github.com/home-operations/kritika/internal/metrics"
 	"github.com/home-operations/kritika/internal/model"
 	"github.com/home-operations/kritika/internal/review"
@@ -45,9 +47,11 @@ const ModelName = "review"
 
 // Server serves the gateway listener.
 type Server struct {
-	Store   *store.Store
-	Current *configfile.Current
-	Logger  *slog.Logger
+	memoryReads sync.Map
+	Memory      *hindsight.Client
+	Store       *store.Store
+	Current     *configfile.Current
+	Logger      *slog.Logger
 	// Metrics can be nil.
 	Metrics *metrics.Metrics
 	// Proxy serves CONNECT and absolute-URI requests.

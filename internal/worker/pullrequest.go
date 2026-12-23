@@ -123,6 +123,9 @@ func (b *Base) refreshPullRequest(
 		}
 		var err error
 		row, err = store.FindReviewPullRequest(ctx, tx, pr.repositoryID, pr.number)
+		if err == nil && closedReason(row) != "" {
+			b.queueMemory(ctx, tx, pr, jobs.MemoryArgs{Account: accountID, Pull: pr.id, Closed: true})
+		}
 		return err
 	})
 	if err != nil {

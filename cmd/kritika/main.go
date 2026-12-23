@@ -37,6 +37,7 @@ import (
 	"github.com/home-operations/kritika/internal/executor"
 	"github.com/home-operations/kritika/internal/forge/forgejo"
 	"github.com/home-operations/kritika/internal/gateway"
+	"github.com/home-operations/kritika/internal/hindsight"
 	"github.com/home-operations/kritika/internal/ingest"
 	"github.com/home-operations/kritika/internal/jobs"
 	"github.com/home-operations/kritika/internal/metrics"
@@ -247,6 +248,13 @@ func serve(
 	apps := &worker.Forges{Metrics: m, Issuer: forgejo.IssuerURL(cfg.WebURLParsed())}
 	forges := &worker.ForgeCache{Build: apps.Build}
 	svc := ingest.NewService(st, inserter)
+	memory, err := hindsight.Load()
+	if err != nil {
+		return err
+	}
+	if memory.Writes() {
+		svc.MemoryRepository = memory.Repository
+	}
 	if st.LeaderEligible() {
 		kube, _ := exec.(*executor.Kube)
 		var events *executor.Events
@@ -267,7 +275,7 @@ func serve(
 	if err := startPublic(ctx, g, st, cfg, current, inserter, svc, forges, m, public, logger); err != nil {
 		return err
 	}
-	return startWorker(ctx, g, st, cfg, current, exec, forges, m, logger)
+	return startWorker(ctx, g, st, cfg, current, exec, forges, m, logger, memory)
 }
 
 // errNoSignIn is a configuration that leaves the dashboard no way to sign
@@ -322,17 +330,23 @@ func startPublic(
 // startWorker serves the gateway and works the job queues until ctx ends.
 func startWorker(
 	ctx context.Context, g *errgroup.Group, st *store.Store, cfg *config.Config, current *configfile.Current, exec executor.Executor,
-	forges *worker.ForgeCache, m *metrics.Metrics, logger *slog.Logger,
+	forges *worker.ForgeCache, m *metrics.Metrics, logger *slog.Logger, memory *hindsight.Client,
 ) error {
 	embedders := &adapter.Embedders{Build: adapter.BuildEmbedder}
 	steppers := &adapter.Steppers{Build: adapter.StepperBuilder(st)}
 	workers := river.NewWorkers()
-	base := worker.Base{Store: st, Current: current, Forges: forges, Logger: logger, Metrics: m}
+	base := worker.Base{Memory: memory, Store: st, Current: current, Forges: forges, Logger: logger, Metrics: m}
 	// The gateway is the one route out of runner pods, allowed by the hosts
 	// that the current configuration names. It also has the model and
 	// similar-code endpoints that a review's runner calls with its run token.
 	gatewayLogger := logger.With("listener", "gateway")
-	gw := &gateway.Server{Store: st, Current: current, Logger: gatewayLogger, Metrics: m, Steppers: steppers, Embedders: embedders,
+	gw := &gateway.Server{Memory: memory,
+		Store:     st,
+		Current:   current,
+		Logger:    gatewayLogger,
+		Metrics:   m,
+		Steppers:  steppers,
+		Embedders: embedders,
 		Rerankers: &adapter.Rerankers{Build: adapter.BuildReranker},
 	}
 	gw.AquaRegistry = &gateway.AquaRegistry{
@@ -364,13 +378,19 @@ func startWorker(
 	}
 	gw.Proxy = proxy
 	g.Go(func() error {
-		return server.Serve(server.Lingering(ctx, tuning.Get().Process.Linger), cfg.GatewayAddr, gw, tuning.Get().Gateway.Drain, gatewayLogger)
+		return server.Serve(server.Lingering(ctx,
+			tuning.Get().Process.Linger),
+			cfg.GatewayAddr,
+			gw,
+			tuning.Get().Gateway.Drain,
+			gatewayLogger)
 	})
 	reviewer := &worker.Review{
 		Base: base, Executor: exec, Steppers: steppers,
 		GatewayURL: cfg.GatewayURL, GatewayTokenTTL: cfg.GatewayTokenTTL, WebURL: cfg.WebURLParsed(), BadgeURL: cfg.BadgeURLParsed(),
 	}
 	river.AddWorker(workers, reviewer)
+	river.AddWorker(workers, &worker.Memory{Base: base})
 	river.AddWorker(workers, &worker.Prepare{Base: base, Steppers: steppers, WebURL: reviewer.WebURL, BadgeURL: reviewer.BadgeURL})
 	river.AddWorker(workers, &worker.Publish{Base: base, WebURL: reviewer.WebURL, BadgeURL: reviewer.BadgeURL})
 	river.AddWorker(workers, &worker.FollowUp{
@@ -466,6 +486,7 @@ func riverConfig(cfg *config.Config, workers *river.Workers, middleware []rivert
 
 func workerQueues(cfg *config.Config) map[string]river.QueueConfig {
 	return map[string]river.QueueConfig{
+		jobs.QueueMemory:      {MaxWorkers: 1},
 		jobs.QueueReview:      {MaxWorkers: cfg.ReviewWorkers},
 		jobs.QueuePrepare:     {MaxWorkers: cfg.ReviewWorkers},
 		jobs.QueuePublish:     {MaxWorkers: cfg.ReviewWorkers},

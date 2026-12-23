@@ -51,6 +51,8 @@ func (g *Server) report(w http.ResponseWriter, r *http.Request) {
 	c.logger = g.Logger.With("run", review.ShortSHA(c.grant.RunID))
 	id := c.grant.RunID
 	switch r.Method + " " + r.URL.Path {
+	case http.MethodGet + " " + runspec.ReportMemoryPath:
+		g.memoryHints(w, r, c)
 	case http.MethodGet + " " + runspec.ReportAuthorizePath:
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPost + " " + runspec.ReportHeartbeatPath:

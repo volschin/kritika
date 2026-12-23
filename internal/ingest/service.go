@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -21,8 +22,9 @@ import (
 // account-scoped transaction together with the River insert, so a row and
 // its job either both exist or neither does.
 type Service struct {
-	store *store.Store
-	queue *river.Client[pgx.Tx]
+	MemoryRepository string
+	store            *store.Store
+	queue            *river.Client[pgx.Tx]
 }
 
 // NewService builds the dispatcher over the application pool and an
@@ -129,7 +131,45 @@ func (s *Service) pullRequest(ctx context.Context, req Request) (Outcome, error)
 	if !ok {
 		if ev.Action == "closed" {
 			err := s.store.WithAccount(ctx, req.Account.ID(), func(tx pgx.Tx) error {
-				return store.ClosePullRequest(ctx, tx, repoID(req, ev.Repository.FullName), pr.Number, pr.Merged, pr.ClosedAt, pr.UpdatedAt)
+				repo := repoID(req, ev.Repository.FullName)
+				if err := store.ClosePullRequest(ctx, tx, repo, pr.Number, pr.Merged, pr.ClosedAt, pr.UpdatedAt); err != nil {
+					return err
+				}
+				if s.MemoryRepository != "" && s.MemoryRepository == ev.Repository.FullName {
+					err := pgx.BeginFunc(ctx, tx, func(sub pgx.Tx) error {
+						var pull string
+						err := sub.QueryRow(ctx, `SELECT p.id
+ FROM pull_requests p
+ WHERE p.repository_id=$1
+ AND p.number=$2
+ AND p.state='closed'
+ AND NOT p.fork
+ AND EXISTS (SELECT 1
+ FROM reviews v
+ WHERE v.pull_request_id=p.id
+ AND v.status='completed')`,
+							repo,
+							pr.Number).Scan(&pull)
+						if errors.Is(err, pgx.ErrNoRows) {
+							return nil
+						}
+						if err != nil {
+							return err
+						}
+						_, err = s.queue.InsertTx(ctx,
+							sub,
+							jobs.MemoryArgs{Account: req.Account.ID(),
+								Pull:   pull,
+								Closed: true},
+							&river.InsertOpts{Queue: jobs.QueueMemory,
+								MaxAttempts: 6})
+						return err
+					})
+					if err != nil {
+						slog.Warn("Hindsight closure unavailable")
+					}
+				}
+				return nil
 			})
 			return Outcome{Status: Ignored, Reason: reasonClosed}, err
 		}
